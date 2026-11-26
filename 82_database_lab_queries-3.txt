@@ -1,0 +1,540 @@
+MYSQL LAB PROGRAMS
+==================
+
+The queries below are kept in a simple lab-record style, similar to the
+uploaded Sailors and Insurance PDFs. Each table has 5 sample entries.
+Database names are exactly as requested.
+
+======================================================================
+1. SAILORS DATABASE
+======================================================================
+
+DROP DATABASE IF EXISTS `82_sailor`;
+CREATE DATABASE `82_sailor`;
+USE `82_sailor`;
+
+-- TABLE CREATION
+
+CREATE TABLE Sailors (
+    sid INT PRIMARY KEY,
+    sname VARCHAR(35) NOT NULL,
+    rating FLOAT NOT NULL,
+    age INT NOT NULL
+);
+
+CREATE TABLE Boat (
+    bid INT PRIMARY KEY,
+    bname VARCHAR(35) NOT NULL,
+    color VARCHAR(25) NOT NULL
+);
+
+CREATE TABLE Reserves (
+    sid INT NOT NULL,
+    bid INT NOT NULL,
+    sdate DATE NOT NULL,
+    FOREIGN KEY (sid) REFERENCES Sailors(sid) ON DELETE CASCADE,
+    FOREIGN KEY (bid) REFERENCES Boat(bid) ON DELETE CASCADE
+);
+
+-- INSERT VALUES (5 entries in each table)
+
+INSERT INTO Sailors VALUES
+(1, 'Albert', 5.0, 40),
+(2, 'Nakul', 5.0, 49),
+(3, 'Darshan', 9.0, 18),
+(4, 'Astorm Gowda', 2.0, 68),
+(5, 'Armstormin', 7.0, 19);
+
+INSERT INTO Boat VALUES
+(1, 'Boat_1', 'Green'),
+(2, 'Boat_2', 'Red'),
+(103, 'Boat_3', 'Blue'),
+(104, 'Boat_4', 'Pink'),
+(105, 'Storm Boat', 'Yellow');
+
+INSERT INTO Reserves VALUES
+(1, 103, '2023-01-01'),
+(1, 2, '2023-02-01'),
+(2, 1, '2023-02-05'),
+(3, 2, '2023-03-06'),
+(5, 103, '2023-03-06');
+
+-- 1. Find the colours of boats reserved by Albert.
+
+SELECT color
+FROM Sailors s, Boat b, Reserves r
+WHERE s.sid = r.sid
+AND b.bid = r.bid
+AND s.sname = 'Albert';
+
+
+-- 2. Find all sailor IDs who have rating at least 8 OR reserved boat 103.
+
+(SELECT sid
+ FROM Sailors
+ WHERE rating >= 8)
+UNION
+(SELECT sid
+ FROM Reserves
+ WHERE bid = 103);
+
+
+-- 3. Find the names of sailors who have not reserved a boat whose
+--    name contains the string 'storm'. Order names in ascending order.
+
+SELECT s.sname
+FROM Sailors s
+WHERE s.sid NOT IN
+(
+    SELECT r.sid
+    FROM Reserves r, Boat b
+    WHERE r.bid = b.bid
+    AND b.bname LIKE '%storm%'
+)
+ORDER BY s.sname ASC;
+
+
+-- 4. Find the names of sailors who have reserved all boats.
+
+SELECT sname
+FROM Sailors s
+WHERE NOT EXISTS
+(
+    SELECT *
+    FROM Boat b
+    WHERE NOT EXISTS
+    (
+        SELECT *
+        FROM Reserves r
+        WHERE r.sid = s.sid
+        AND r.bid = b.bid
+    )
+);
+
+
+-- 5. Find the name and age of the oldest sailor.
+
+SELECT sname, age
+FROM Sailors
+WHERE age IN (SELECT MAX(age) FROM Sailors);
+
+
+-- 6. For each boat reserved by at least 5 sailors with age >= 40,
+--    find the boat ID and average age of such sailors.
+
+SELECT b.bid, AVG(s.age) AS average_age
+FROM Sailors s, Boat b, Reserves r
+WHERE r.sid = s.sid
+AND r.bid = b.bid
+AND s.age >= 40
+GROUP BY b.bid
+HAVING COUNT(DISTINCT s.sid) >= 5;
+
+
+-- 7. Create a view showing names and colours of boats reserved by
+--    a sailor with a specific rating. Here rating = 5.
+
+CREATE VIEW ReservedBoatsWithRatedSailor AS
+SELECT DISTINCT b.bname, b.color
+FROM Sailors s, Boat b, Reserves r
+WHERE s.sid = r.sid
+AND b.bid = r.bid
+AND s.rating = 5;
+
+SELECT * FROM ReservedBoatsWithRatedSailor;
+
+
+-- 8. Trigger that prevents boats from being deleted if they have
+--    active reservations.
+
+DELIMITER //
+CREATE TRIGGER CheckAndDelete
+BEFORE DELETE ON Boat
+FOR EACH ROW
+BEGIN
+    IF EXISTS (SELECT * FROM Reserves WHERE bid = OLD.bid) THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Boat is reserved and hence cannot be deleted';
+    END IF;
+END//
+DELIMITER ;
+
+-- Test: this gives an error because boat 103 has a reservation.
+-- DELETE FROM Boat WHERE bid = 103;
+
+
+======================================================================
+2. INSURANCE DATABASE
+======================================================================
+
+DROP DATABASE IF EXISTS `82_insurnace`;
+CREATE DATABASE `82_insurnace`;
+USE `82_insurnace`;
+
+-- TABLE CREATION
+
+CREATE TABLE PERSON (
+    driver_id VARCHAR(255) PRIMARY KEY,
+    driver_name TEXT NOT NULL,
+    address TEXT NOT NULL
+);
+
+CREATE TABLE CAR (
+    reg_no VARCHAR(255) PRIMARY KEY,
+    model TEXT NOT NULL,
+    c_year INT
+);
+
+CREATE TABLE ACCIDENT (
+    report_no INT PRIMARY KEY,
+    accident_date DATE,
+    location TEXT
+);
+
+CREATE TABLE OWNS (
+    driver_id VARCHAR(255) NOT NULL,
+    reg_no VARCHAR(255) NOT NULL,
+    PRIMARY KEY (driver_id, reg_no),
+    FOREIGN KEY (driver_id) REFERENCES PERSON(driver_id) ON DELETE CASCADE,
+    FOREIGN KEY (reg_no) REFERENCES CAR(reg_no) ON DELETE CASCADE
+);
+
+CREATE TABLE PARTICIPATED (
+    driver_id VARCHAR(255) NOT NULL,
+    reg_no VARCHAR(255) NOT NULL,
+    report_no INT NOT NULL,
+    damage_amount FLOAT NOT NULL,
+    PRIMARY KEY (driver_id, reg_no, report_no),
+    FOREIGN KEY (driver_id, reg_no)
+        REFERENCES OWNS(driver_id, reg_no) ON DELETE CASCADE,
+    FOREIGN KEY (report_no) REFERENCES ACCIDENT(report_no) ON DELETE CASCADE
+);
+
+-- INSERT VALUES (5 entries in each table)
+
+INSERT INTO PERSON VALUES
+('D111', 'Driver_1', 'Kuvempunagar, Mysuru'),
+('D222', 'Smith', 'JP Nagar, Mysuru'),
+('D333', 'Driver_3', 'Udayagiri, Mysuru'),
+('D444', 'Driver_4', 'Rajivnagar, Mysuru'),
+('D555', 'Driver_5', 'Vijayanagar, Mysuru');
+
+INSERT INTO CAR VALUES
+('KA-20-AB-4223', 'Swift', 2020),
+('KA-20-BC-5674', 'Mazda', 2017),
+('KA-21-AC-5473', 'Alto', 2015),
+('KA-21-BD-4728', 'Triber', 2019),
+('KA-09-MA-1234', 'Tiago', 2018);
+
+INSERT INTO ACCIDENT VALUES
+(43627, '2021-04-05', 'Nazarbad, Mysuru'),
+(56345, '2021-12-16', 'Gokulam, Mysuru'),
+(63744, '2020-05-14', 'Vijayanagar, Mysuru'),
+(54634, '2019-08-30', 'Kuvempunagar, Mysuru'),
+(65738, '2021-01-21', 'JSS Layout, Mysuru');
+
+INSERT INTO OWNS VALUES
+('D111', 'KA-20-AB-4223'),
+('D222', 'KA-20-BC-5674'),
+('D333', 'KA-21-AC-5473'),
+('D444', 'KA-21-BD-4728'),
+('D222', 'KA-09-MA-1234');
+
+INSERT INTO PARTICIPATED VALUES
+('D111', 'KA-20-AB-4223', 43627, 20000),
+('D222', 'KA-20-BC-5674', 56345, 49500),
+('D333', 'KA-21-AC-5473', 63744, 15000),
+('D444', 'KA-21-BD-4728', 54634, 5000),
+('D222', 'KA-09-MA-1234', 65738, 25000);
+
+
+-- 1. Find the total number of people who owned cars that were
+--    involved in accidents in 2021.
+
+SELECT COUNT(DISTINCT p.driver_id)
+FROM PERSON p, OWNS o, PARTICIPATED pt, ACCIDENT a
+WHERE p.driver_id = o.driver_id
+AND o.driver_id = pt.driver_id
+AND o.reg_no = pt.reg_no
+AND pt.report_no = a.report_no
+AND YEAR(a.accident_date) = 2021;
+
+
+-- 2. Find the number of accidents in which cars belonging to Smith
+--    were involved.
+
+SELECT COUNT(DISTINCT a.report_no)
+FROM ACCIDENT a
+WHERE EXISTS
+(
+    SELECT *
+    FROM PERSON p, PARTICIPATED pt
+    WHERE p.driver_id = pt.driver_id
+    AND p.driver_name = 'Smith'
+    AND a.report_no = pt.report_no
+);
+
+
+-- 3. Add a new accident to the database.
+
+INSERT INTO ACCIDENT VALUES
+(45562, '2024-04-05', 'Mandya');
+
+
+-- 4. Delete the Mazda belonging to Smith.
+--    ON DELETE CASCADE automatically deletes its OWNS and PARTICIPATED rows.
+
+DELETE FROM CAR
+WHERE model = 'Mazda'
+AND reg_no IN
+(
+    SELECT reg_no
+    FROM OWNS
+    WHERE driver_id IN
+    (
+        SELECT driver_id
+        FROM PERSON
+        WHERE driver_name = 'Smith'
+    )
+);
+
+
+-- 5. Update the damage amount for car KA-09-MA-1234 in accident
+--    report number 65738.
+
+UPDATE PARTICIPATED
+SET damage_amount = 10000
+WHERE report_no = 65738
+AND reg_no = 'KA-09-MA-1234';
+
+
+-- 6. Create a view that shows models and years of cars involved
+--    in an accident.
+
+CREATE VIEW CarsInAccident AS
+SELECT DISTINCT model, c_year
+FROM CAR c, PARTICIPATED p
+WHERE c.reg_no = p.reg_no;
+
+SELECT * FROM CarsInAccident;
+
+
+-- 7. Trigger that prevents a driver from participating in more than
+--    3 accidents in a given year.
+
+DELIMITER //
+CREATE TRIGGER PreventParticipation
+BEFORE INSERT ON PARTICIPATED
+FOR EACH ROW
+BEGIN
+    IF 3 <=
+    (
+        SELECT COUNT(DISTINCT p.report_no)
+        FROM PARTICIPATED p, ACCIDENT a
+        WHERE p.report_no = a.report_no
+        AND p.driver_id = NEW.driver_id
+        AND YEAR(a.accident_date) =
+        (
+            SELECT YEAR(accident_date)
+            FROM ACCIDENT
+            WHERE report_no = NEW.report_no
+        )
+    )
+    THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Driver has already participated in 3 accidents in this year';
+    END IF;
+END//
+DELIMITER ;
+
+
+======================================================================
+3. ORDER PROCESSING DATABASE
+======================================================================
+
+DROP DATABASE IF EXISTS `82_order`;
+CREATE DATABASE `82_order`;
+USE `82_order`;
+
+-- TABLE CREATION
+
+CREATE TABLE Customer (
+    custno INT PRIMARY KEY,
+    cname VARCHAR(35) NOT NULL,
+    city VARCHAR(35)
+);
+
+CREATE TABLE `Order` (
+    orderno INT PRIMARY KEY,
+    odate DATE,
+    custno INT,
+    order_amt INT DEFAULT 0,
+    FOREIGN KEY (custno) REFERENCES Customer(custno) ON DELETE CASCADE
+);
+
+CREATE TABLE Item (
+    itemno INT PRIMARY KEY,
+    unitprice INT
+);
+
+CREATE TABLE `Order-item` (
+    orderno INT,
+    itemno INT,
+    qty INT,
+    PRIMARY KEY (orderno, itemno),
+    FOREIGN KEY (orderno) REFERENCES `Order`(orderno) ON DELETE CASCADE,
+    FOREIGN KEY (itemno) REFERENCES Item(itemno) ON DELETE CASCADE
+);
+
+CREATE TABLE Warehouse (
+    warehouseno INT PRIMARY KEY,
+    city VARCHAR(35)
+);
+
+CREATE TABLE Shipment (
+    orderno INT,
+    warehouseno INT,
+    ship_date DATE,
+    PRIMARY KEY (orderno, warehouseno),
+    FOREIGN KEY (orderno) REFERENCES `Order`(orderno) ON DELETE CASCADE,
+    FOREIGN KEY (warehouseno) REFERENCES Warehouse(warehouseno) ON DELETE CASCADE
+);
+
+-- INSERT VALUES (5 entries in each table)
+
+INSERT INTO Customer VALUES
+(1, 'Kumar', 'Mysore'),
+(2, 'Ramesh', 'Bengaluru'),
+(3, 'Anil', 'Mandya'),
+(4, 'Suresh', 'Hassan'),
+(5, 'Meena', 'Mysore');
+
+INSERT INTO `Order` VALUES
+(1001, '2026-01-05', 1, 0),
+(1002, '2026-01-07', 2, 0),
+(1003, '2026-01-09', 3, 0),
+(1004, '2026-01-11', 4, 0),
+(1005, '2026-01-13', 5, 0);
+
+INSERT INTO Item VALUES
+(201, 100),
+(202, 250),
+(203, 75),
+(204, 500),
+(205, 150);
+
+INSERT INTO `Order-item` VALUES
+(1001, 201, 2),
+(1002, 202, 1),
+(1003, 203, 5),
+(1004, 204, 1),
+(1005, 205, 3);
+
+INSERT INTO Warehouse VALUES
+(1, 'Mysore'),
+(2, 'Bengaluru'),
+(3, 'Mandya'),
+(4, 'Hassan'),
+(5, 'Tumakuru');
+
+INSERT INTO Shipment VALUES
+(1001, 2, '2026-01-06'),
+(1002, 1, '2026-01-08'),
+(1003, 2, '2026-01-10'),
+(1004, 3, '2026-01-12'),
+(1005, 5, '2026-01-14');
+
+
+-- 1. List the Order number and Ship_Date for all orders shipped
+--    from Warehouse W2 (warehouse number 2).
+
+SELECT orderno, ship_date
+FROM Shipment
+WHERE warehouseno = 2;
+
+
+-- 2. List the Warehouse information from which customer Kumar
+--    was supplied his orders.
+
+SELECT w.warehouseno, w.city
+FROM Warehouse w, Shipment s, `Order` o, Customer c
+WHERE w.warehouseno = s.warehouseno
+AND s.orderno = o.orderno
+AND o.custno = c.custno
+AND c.cname = 'Kumar';
+
+
+-- 3. Display customer name, number of orders and average order amount.
+
+SELECT c.cname,
+       COUNT(o.orderno) AS NoOfOrders,
+       AVG(o.order_amt) AS Avg_Order_Amt
+FROM Customer c
+LEFT JOIN `Order` o ON c.custno = o.custno
+GROUP BY c.custno, c.cname;
+
+
+-- 4. Delete all orders for customer named Kumar.
+--    Related Order-item and Shipment rows are deleted using CASCADE.
+
+DELETE FROM `Order`
+WHERE custno IN
+(
+    SELECT custno
+    FROM Customer
+    WHERE cname = 'Kumar'
+);
+
+
+-- 5. Find the item with the maximum unit price.
+
+SELECT *
+FROM Item
+WHERE unitprice = (SELECT MAX(unitprice) FROM Item);
+
+
+-- 6. Trigger that updates order_amt based on quantity and unitprice
+--    whenever an order item is inserted.
+
+DELIMITER //
+CREATE TRIGGER UpdateOrderAmount
+AFTER INSERT ON `Order-item`
+FOR EACH ROW
+BEGIN
+    UPDATE `Order`
+    SET order_amt =
+    (
+        SELECT SUM(oi.qty * i.unitprice)
+        FROM `Order-item` oi, Item i
+        WHERE oi.itemno = i.itemno
+        AND oi.orderno = NEW.orderno
+    )
+    WHERE orderno = NEW.orderno;
+END//
+DELIMITER ;
+
+-- Calculate totals for the five sample orders already inserted.
+UPDATE `Order` o
+SET order_amt =
+(
+    SELECT SUM(oi.qty * i.unitprice)
+    FROM `Order-item` oi, Item i
+    WHERE oi.itemno = i.itemno
+    AND oi.orderno = o.orderno
+);
+
+
+-- 7. Create a view to display order ID and shipment date of all
+--    orders shipped from warehouse 5.
+
+CREATE VIEW Warehouse5Shipments AS
+SELECT orderno, ship_date
+FROM Shipment
+WHERE warehouseno = 5;
+
+SELECT * FROM Warehouse5Shipments;
+
+
+======================================================================
+END
+======================================================================
