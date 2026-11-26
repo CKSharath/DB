@@ -161,8 +161,13 @@ DELIMITER ;
 
 -- Test: this gives an error because boat 103 has a reservation.
 -- DELETE FROM Boat WHERE bid = 103;
-
-
+INSERT INTO ACCIDENT VALUES
+(70001, '2021-10-10', 'Mysuru'),
+(70002, '2021-11-10', 'Bengaluru');
+INSERT INTO PARTICIPATED
+VALUES ('D222', 'KA-20-BC-5674', 70001, 15000);
+INSERT INTO PARTICIPATED
+VALUES ('D222', 'KA-09-MA-1234', 70002, 20000);
 ======================================================================
 2. INSURANCE DATABASE
 ======================================================================
@@ -512,6 +517,12 @@ BEGIN
     WHERE orderno = NEW.orderno;
 END//
 DELIMITER ;
+SELECT * FROM `Order`
+WHERE orderno = 1001;
+INSERT INTO `Order-item`
+VALUES (1001, 202, 1);
+SELECT * FROM `Order`
+WHERE orderno = 1001;
 
 -- Calculate totals for the five sample orders already inserted.
 UPDATE `Order` o
